@@ -78,6 +78,7 @@ COPY ./backend /app
 COPY ./docker_assets/run.sh /app
 COPY ./docker_assets/backend_start.py /app
 COPY ./docker_assets/beat_auto_spawn.sh /app
+COPY ./docker_assets/sync_bgutil.py /app
 
 COPY --from=node-builder ./frontend/dist /app/static
 

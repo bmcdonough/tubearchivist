@@ -18,6 +18,11 @@ if [[ "${TA_AUTO_UPDATE_YTDLP,,}" =~ ^(release|nightly)$ ]]; then
     }
 fi
 
+# sync bgutil-ytdlp-pot-provider with bgutil-provider server if BGUTIL_BASE_URL is set
+if [[ -n "$BGUTIL_BASE_URL" ]]; then
+    python sync_bgutil.py || echo "bgutil sync failed"
+fi
+
 # stop on pending manual migration
 python manage.py ta_stop_on_error
 
