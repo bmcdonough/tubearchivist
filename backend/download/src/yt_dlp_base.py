@@ -222,19 +222,80 @@ class YtWrap:
     def download(self, url):
         """make download request"""
         self.obs.update({"check_formats": "selected"})
-        with yt_dlp.YoutubeDL(self.obs) as ydl:
+        embedding_requested = any(
+            processor.get("key") == "FFmpegEmbedSubtitle"
+            for processor in self.obs.get("postprocessors", [])
+        )
+        download_obs = self.obs.copy()
+        existing_hooks = download_obs.get("postprocessor_hooks", [])
+
+        if embedding_requested:
+            embedding_state, log_subtitle_embedding = (
+                self._subtitle_embedding_hook(url)
+            )
+            download_obs["postprocessor_hooks"] = [
+                *existing_hooks,
+                log_subtitle_embedding,
+            ]
+        else:
+            embedding_state = None
+
+        with yt_dlp.YoutubeDL(download_obs) as ydl:
             try:
                 ydl.download([url])
             except yt_dlp.utils.DownloadError as err:
+                if embedding_requested:
+                    self._log_subtitle_embedding_outcome(
+                        url, embedding_state, error=err
+                    )
                 print(f"{url}: failed to download with message {err}")
                 if "Temporary failure in name resolution" in str(err):
                     raise ConnectionError("lost the internet, abort!") from err
 
                 return False, str(err)
 
+        if embedding_requested:
+            self._log_subtitle_embedding_outcome(url, embedding_state)
+
         self._validate_cookie()
 
         return True, True
+
+    @staticmethod
+    def _subtitle_embedding_hook(url):
+        """create a yt-dlp hook that logs subtitle embedding progress"""
+        state = {"started": False, "succeeded": False}
+
+        def log_subtitle_embedding(event):
+            """report the subtitle embed postprocessor lifecycle"""
+            if event.get("postprocessor") != "FFmpegEmbedSubtitle":
+                return
+
+            video_id = (event.get("info_dict") or {}).get("id", url)
+            status = event.get("status")
+            if status == "started":
+                state["started"] = True
+                print(f"{video_id}: subtitle embedding started")
+            elif status == "finished":
+                state["succeeded"] = True
+                print(f"{video_id}: subtitle embedding succeeded")
+
+        return state, log_subtitle_embedding
+
+    @staticmethod
+    def _log_subtitle_embedding_outcome(url, state, error=None):
+        """log a failure or a postprocessor that did not complete"""
+        if error and state["started"] and not state["succeeded"]:
+            print(f"{url}: subtitle embedding failed: {error}")
+        elif error and not state["started"]:
+            print(
+                f"{url}: subtitle embedding did not run; "
+                f"download failed before postprocessing: {error}"
+            )
+        elif not state["started"]:
+            print(f"{url}: subtitle embedding did not run")
+        elif not state["succeeded"]:
+            print(f"{url}: subtitle embedding did not complete")
 
     def extract(self, url) -> tuple[dict | None, str | None]:
         """
