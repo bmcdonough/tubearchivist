@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.5.8-bmcd07
+
+- Normalize comma-separated subtitle language settings before passing them to
+  yt-dlp, accepting both `en-US,en` and `en-US, en`.
+- Correct subtitle embedding lifecycle logs and report when no configured
+  subtitle language was selected.
+
 ## v0.5.8-bmcd06
 
 - Add per-video logs for subtitle embedding start, success, failure, and cases
