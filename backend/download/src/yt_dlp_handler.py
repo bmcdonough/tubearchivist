@@ -30,6 +30,18 @@ from video.src.constants import VideoTypeEnum
 from video.src.index import YoutubeVideo, index_new_video
 
 
+def _parse_subtitle_languages(languages):
+    """split configured comma-separated languages into yt-dlp selectors"""
+    if not languages:
+        return []
+
+    return [
+        language.strip()
+        for language in languages.split(",")
+        if language.strip()
+    ]
+
+
 class DownloaderBase:
     """base class for shared config"""
 
@@ -215,7 +227,9 @@ class VideoDownloader(DownloaderBase):
                     "already_have_subtitle": True,
                 }
             )
-            self.obs["subtitleslangs"] = [self.config["downloads"]["subtitle"]]
+            self.obs["subtitleslangs"] = _parse_subtitle_languages(
+                self.config["downloads"]["subtitle"]
+            )
             self.obs["writesubtitles"] = True
 
         self.obs["postprocessors"] = postprocessors

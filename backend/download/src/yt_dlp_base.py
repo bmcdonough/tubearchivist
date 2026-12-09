@@ -264,28 +264,47 @@ class YtWrap:
     @staticmethod
     def _subtitle_embedding_hook(url):
         """create a yt-dlp hook that logs subtitle embedding progress"""
-        state = {"started": False, "succeeded": False}
+        state = {
+            "started": False,
+            "succeeded": False,
+            "has_subtitles": False,
+        }
 
         def log_subtitle_embedding(event):
             """report the subtitle embed postprocessor lifecycle"""
-            if event.get("postprocessor") != "FFmpegEmbedSubtitle":
+            if event.get("postprocessor") != "EmbedSubtitle":
                 return
 
-            video_id = (event.get("info_dict") or {}).get("id", url)
+            info_dict = event.get("info_dict") or {}
+            video_id = info_dict.get("id", url)
             status = event.get("status")
             if status == "started":
                 state["started"] = True
-                print(f"{video_id}: subtitle embedding started")
+                state["has_subtitles"] = bool(
+                    info_dict.get("requested_subtitles")
+                )
+                print(f"{video_id}: subtitle embedding processor started")
             elif status == "finished":
-                state["succeeded"] = True
-                print(f"{video_id}: subtitle embedding succeeded")
+                if state["has_subtitles"]:
+                    state["succeeded"] = True
+                    print(f"{video_id}: subtitle embedding succeeded")
+                else:
+                    print(
+                        f"{video_id}: subtitle embedding skipped; "
+                        "no subtitles matched the configured languages"
+                    )
 
         return state, log_subtitle_embedding
 
     @staticmethod
     def _log_subtitle_embedding_outcome(url, state, error=None):
         """log a failure or a postprocessor that did not complete"""
-        if error and state["started"] and not state["succeeded"]:
+        if (
+            error
+            and state["started"]
+            and state["has_subtitles"]
+            and not state["succeeded"]
+        ):
             print(f"{url}: subtitle embedding failed: {error}")
         elif error and not state["started"]:
             print(
@@ -294,7 +313,7 @@ class YtWrap:
             )
         elif not state["started"]:
             print(f"{url}: subtitle embedding did not run")
-        elif not state["succeeded"]:
+        elif state["has_subtitles"] and not state["succeeded"]:
             print(f"{url}: subtitle embedding did not complete")
 
     def extract(self, url) -> tuple[dict | None, str | None]:
